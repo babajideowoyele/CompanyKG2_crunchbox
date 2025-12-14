@@ -33,7 +33,7 @@ to one of the data structures used by these packages:
 
 The `companykg` Python package provides a data structure to load CompanyKG into memory,
 convert between different graph representations and run evaluation of trained embeddings
-or other company-ranking predictors on three evaluation tasks. To install the `comapnykg` package and its Python dependencies, activate a virtual 
+or other company-ranking predictors on three evaluation tasks. To install the `companykg` package and its Python dependencies, activate a virtual 
 environment (such as [Virtualenv](https://github.com/pyenv/pyenv-virtualenv) or Conda) and run:
 
 ```bash

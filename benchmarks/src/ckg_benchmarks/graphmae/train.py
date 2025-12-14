@@ -122,9 +122,9 @@ class GraphMAETrainer(BaseTrainer):
     def inference(self) -> torch.Tensor:
         try:
             return self.inference_gpu()
-        except:
+        except (RuntimeError, torch.cuda.OutOfMemoryError) as e:
             logger.warning(
-                f"GPU inference failed, fall back to CPU inference. Please be patient ..."
+                f"GPU inference failed ({type(e).__name__}: {e}), fall back to CPU inference. Please be patient ..."
             )
             return self.inference_cpu()
 

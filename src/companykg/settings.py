@@ -12,3 +12,6 @@ EDGES_FILENAME = "edges.pt"
 EDGES_WEIGHTS_FILENAME = "edges_weight.pt"
 NODES_FEATURES_FILENAME_TEMPLATE = "nodes_feature_<FEATURE_TYPE>.pt"
 EVAL_TASK_FILENAME_TEMPLATE = "eval_task_<TASK_TYPE>.parquet.gz"
+
+# Available node feature types
+AVAILABLE_FEATURE_TYPES = ("msbert", "pause", "simcse", "ada2")

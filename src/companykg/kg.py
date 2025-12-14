@@ -24,6 +24,7 @@ from companykg.settings import (
     EDGES_WEIGHTS_FILENAME,
     NODES_FEATURES_FILENAME_TEMPLATE,
     EVAL_TASK_FILENAME_TEMPLATE,
+    AVAILABLE_FEATURE_TYPES,
 )
 from companykg.utils import download_zenodo_file
 
@@ -52,7 +53,17 @@ class CompanyKG:
             data_root_folder (str, optional): root folder of downloaded data. Defaults to "./data".
                 If the folder does not exist, the latest version of the dataset will be downloaded from
                 Zenodo.
+
+        Raises:
+            ValueError: If nodes_feature_type is not one of the available feature types.
         """
+
+        # Validate nodes_feature_type before proceeding
+        if nodes_feature_type not in AVAILABLE_FEATURE_TYPES:
+            raise ValueError(
+                f"Invalid nodes_feature_type: '{nodes_feature_type}'. "
+                f"Must be one of {AVAILABLE_FEATURE_TYPES}"
+            )
 
         self.data_root_folder = data_root_folder
 
@@ -140,6 +151,19 @@ class CompanyKG:
         self.nodes_feature_dim = self.nodes_feature.shape[1]
 
     def change_feature_type(self, feature_type: str):
+        """Change the node feature type and reload features.
+
+        Args:
+            feature_type (str): the desired node feature type.
+
+        Raises:
+            ValueError: If feature_type is not one of the available feature types.
+        """
+        if feature_type not in AVAILABLE_FEATURE_TYPES:
+            raise ValueError(
+                f"Invalid feature_type: '{feature_type}'. "
+                f"Must be one of {AVAILABLE_FEATURE_TYPES}"
+            )
         if feature_type != self.nodes_feature_type:
             self.nodes_feature_type = feature_type
             self._load_node_features()
@@ -440,9 +464,9 @@ class CompanyKG:
                     pred.append(
                         1 - 0.5 * spatial.distance.cosine(node_embeds[0], node_embeds[1])
                     )
-            except:
-                print(row)
-                raise
+            except (ValueError, IndexError, TypeError) as e:
+                logger.error(f"Error computing cosine similarity for row: {row}")
+                raise ValueError(f"Failed to compute similarity for nodes {row['node_id0']} and {row['node_id1']}") from e
         return roc_auc_score(gt, pred)
 
     def evaluate_sr(self, embed: torch.Tensor, split: str = "validation") -> float:
@@ -574,7 +598,9 @@ class CompanyKG:
         if embeddings_file is not None:
             try:
                 embed = torch.load(embeddings_file)
-            except:
+            except RuntimeError as e:
+                # If loading fails (e.g., CUDA not available), try loading to CPU
+                logger.warning(f"Failed to load embeddings on default device, trying CPU: {e}")
                 embed = torch.load(embeddings_file, map_location="cpu")
             result_dict = {"source": embeddings_file}
             if not silent:

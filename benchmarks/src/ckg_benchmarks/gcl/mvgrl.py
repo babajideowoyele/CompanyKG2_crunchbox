@@ -90,7 +90,20 @@ class MvgrlEncoder(BaseEncoder):
         return z1, z2, g1, g2, z1n, z2n
 
     def encode_batch(self, node_embeddings, edges, batch_size):
-        # TODO Add edge weight here
+        """Encode a batch of nodes using the first encoder.
+
+        Note: Edge weights are not used during inference for consistency with the
+        training phase where augmentations may modify the graph structure. This is
+        consistent with the GRACE encoder implementation.
+
+        Args:
+            node_embeddings: Input embeddings for nodes in the subgraph
+            edges: Edge index tensor defining the subgraph structure
+            batch_size: Number of nodes to encode (from the start of node_embeddings)
+
+        Returns:
+            torch.Tensor: Encoded node embeddings for the batch
+        """
         with torch.no_grad():
             vectors = self.encoder1(node_embeddings, edges)[:batch_size]
         return vectors.detach()
