@@ -6,7 +6,7 @@ License: MIT, https://github.com/EQTPartners/CompanyKG/LICENSE.md
 
 import logging
 import os
-from typing import Tuple, List
+from typing import Tuple, List, Dict, Any, Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -29,6 +29,18 @@ from companykg.settings import (
 from companykg.utils import download_zenodo_file
 
 logger = logging.getLogger(__name__)
+
+# Constants for evaluation tasks
+DEFAULT_CR_TOP_K_VALUES = [50, 100, 200, 500, 1000, 2000, 5000, 10000]
+COSINE_SIMILARITY_SCALE = 0.5  # Scale factor for cosine distance to similarity conversion
+
+# Constants for EP (Edge Prediction) task training
+EP_BATCH_SIZE = 64
+EP_HIDDEN_LAYER_SIZES = [512, 256]
+EP_DROPOUT_RATE = 0.5
+EP_LEARNING_RATE = 0.001
+EP_MAX_EPOCHS = 100
+EP_EARLY_STOPPING_PATIENCE = 5
 
 
 class CompanyKG:
@@ -140,7 +152,7 @@ class CompanyKG:
             self.edges_weight_dim = self.edges_weight.shape[1]
 
         # Default Top-K for CR task
-        self.eval_cr_top_ks = [50, 100, 200, 500, 1000, 2000, 5000, 10000]
+        self.eval_cr_top_ks = DEFAULT_CR_TOP_K_VALUES
 
     def _load_node_features(self):
         self.nodes_feature = torch.load(self.nodes_feature_file)
@@ -251,7 +263,7 @@ class CompanyKG:
             g.add_edges((i, j) for (i, j) in self.edges)
         return g
     
-    def evaluate_ep(self, embed: torch.Tensor, n_trials: int = 3) -> list:
+    def evaluate_ep(self, embed: torch.Tensor, n_trials: int = 3) -> Dict[str, Any]:
         """Evaluate the specified node embeddings on EP task.
 
         Args:
@@ -259,8 +271,12 @@ class CompanyKG:
             n_trials: the number of trials to run the test.
 
         Returns:
-            list: a list of dict containing overall AUC score on EP task 
-            together with per-category AUC scores.
+            Dict[str, Any]: A dictionary containing:
+                - overall_mean: Mean overall AUC across trials
+                - overall_std: Standard deviation of overall AUC
+                - per_class_mean: Mean per-class AUC scores
+                - per_class_std: Standard deviation of per-class AUC scores
+                - test_auc_scores: List of results from each trial
         """
         if type(embed) is not torch.Tensor:
             embed = torch.tensor(embed)
@@ -320,11 +336,11 @@ class CompanyKG:
             class MultiClassClassifier(nn.Module):
                 def __init__(self, input_size, num_classes):
                     super(MultiClassClassifier, self).__init__()
-                    self.fc1 = nn.Linear(input_size, 512)
-                    self.fc2 = nn.Linear(512, 256)
-                    self.fc3 = nn.Linear(256, num_classes)
+                    self.fc1 = nn.Linear(input_size, EP_HIDDEN_LAYER_SIZES[0])
+                    self.fc2 = nn.Linear(EP_HIDDEN_LAYER_SIZES[0], EP_HIDDEN_LAYER_SIZES[1])
+                    self.fc3 = nn.Linear(EP_HIDDEN_LAYER_SIZES[1], num_classes)
                     self.relu = nn.ReLU()
-                    self.dropout = nn.Dropout(0.5)
+                    self.dropout = nn.Dropout(EP_DROPOUT_RATE)
 
                 def forward(self, x):
                     x = self.relu(self.fc1(x))
@@ -362,7 +378,7 @@ class CompanyKG:
             validation_feature = validation_feature.to(device)
             validation_label = validation_label.to(device)
             # define the dataset and dataloader
-            batch_size = 64
+            batch_size = EP_BATCH_SIZE
             train_dataset = TensorDataset(training_feature, training_label)
             train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
             validation_dataset = TensorDataset(validation_feature, validation_label)
@@ -371,10 +387,10 @@ class CompanyKG:
             input_size = training_feature.shape[1]
             num_classes = training_label.shape[1]
             model = MultiClassClassifier(input_size, num_classes).to(device)
-            optimizer = optim.Adam(model.parameters(), lr=0.001)
+            optimizer = optim.Adam(model.parameters(), lr=EP_LEARNING_RATE)
             # training loop with early stopping
-            num_epochs = 100
-            patience = 5
+            num_epochs = EP_MAX_EPOCHS
+            patience = EP_EARLY_STOPPING_PATIENCE
             best_val_auc = 0.0
             epochs_no_improve = 0
             early_stop = False
@@ -462,7 +478,7 @@ class CompanyKG:
             try:
                 with np.errstate(invalid="ignore"):
                     pred.append(
-                        1 - 0.5 * spatial.distance.cosine(node_embeds[0], node_embeds[1])
+                        1 - COSINE_SIMILARITY_SCALE * spatial.distance.cosine(node_embeds[0], node_embeds[1])
                     )
             except (ValueError, IndexError, TypeError) as e:
                 logger.error(f"Error computing cosine similarity for row: {row}")
@@ -488,8 +504,8 @@ class CompanyKG:
             candidate0_embed = embed[row["candidate0_node_id"]]
             candidate1_embed = embed[row["candidate1_node_id"]]
             with np.errstate(invalid="ignore"):
-                _p1 = 1 - 0.5 * spatial.distance.cosine(query_embed, candidate0_embed)
-                _p2 = 1 - 0.5 * spatial.distance.cosine(query_embed, candidate1_embed)
+                _p1 = 1 - COSINE_SIMILARITY_SCALE * spatial.distance.cosine(query_embed, candidate0_embed)
+                _p2 = 1 - COSINE_SIMILARITY_SCALE * spatial.distance.cosine(query_embed, candidate1_embed)
             pred.append(0) if _p1 >= _p2 else pred.append(1)
         return accuracy_score(gt, pred)
 
@@ -517,7 +533,7 @@ class CompanyKG:
         ]  # remove target company (first element in the reversed array)
         return max_ids, sims[max_ids]
 
-    def cr_top_ks(self, embed: torch.Tensor, ks: List[int]):
+    def cr_top_ks(self, embed: torch.Tensor, ks: List[int]) -> List[float]:
         """
         Evaluate CR (Competitor retrieval) as the average recall @ k for a number of
         different values of k.
@@ -560,25 +576,24 @@ class CompanyKG:
         """
         return self.cr_top_ks(embed, [k])[0]
 
-    def evaluate_cr(self, embed: torch.Tensor) -> list:
+    def evaluate_cr(self, embed: torch.Tensor) -> List[float]:
         """Evaluate the specified node embeddings on CR task.
 
         Args:
             embed (torch.Tensor): the node embeddings to be evaluated.
 
         Returns:
-            float: the list of tuples containing the CR results.
-                The first element in each tuple is the overall hit rate for top-K.
+            List[float]: List of recall values for each K in eval_cr_top_ks.
         """
         return self.cr_top_ks(embed, self.eval_cr_top_ks)
 
     def evaluate(
         self,
-        embeddings_file: str = None,
-        embed: torch.Tensor = None,
-        tasks: tuple = eval_task_types,
+        embeddings_file: Optional[str] = None,
+        embed: Optional[torch.Tensor] = None,
+        tasks: Tuple[str, ...] = eval_task_types,
         silent: bool = False,
-    ) -> dict:
+    ) -> Dict[str, Any]:
         """Evaluate the specified embedding on all evaluation tasks: SP, SR and CR.
         When none parameters provided, it will evaluate the embodied nodes feature.
 
@@ -593,7 +608,9 @@ class CompanyKG:
                 returned dict
 
         Returns:
-            dict: a dictionary of evaluation results.
+            Dict[str, Any]: A dictionary of evaluation results with keys like
+                'source', 'sp_auc', 'sr_validation_acc', 'sr_test_acc',
+                'cr_topk_hit_rate', 'ep_test_auc' depending on which tasks are run.
         """
         if embeddings_file is not None:
             try:
@@ -659,7 +676,7 @@ class CompanyKG:
 
         return result_dict
 
-    def get_dgl_graph(self, work_folder: str) -> list:
+    def get_dgl_graph(self, work_folder: str) -> List[Any]:
         """Obtain a DGL graph. If it has not been built before, a new graph will be constructed,
         otherwise it will simply load from file in the specified working directory.
 
@@ -667,7 +684,7 @@ class CompanyKG:
             work_folder (str): the working directory of graph building.
 
         Returns:
-            list: the built graph(s).
+            List[Any]: List containing the built DGL graph object(s).
         """
         try:
             import dgl

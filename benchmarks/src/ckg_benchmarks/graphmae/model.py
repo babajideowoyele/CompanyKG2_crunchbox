@@ -11,6 +11,18 @@ from ckg_benchmarks.graphmae.gat import GAT
 
 
 def sce_loss(x, y, alpha=3):
+    """Scaled Cosine Error (SCE) loss function.
+
+    Computes a scaled version of the cosine similarity loss between normalized vectors.
+
+    Args:
+        x: First tensor to compare
+        y: Second tensor to compare
+        alpha: Scaling exponent for the loss (default: 3)
+
+    Returns:
+        torch.Tensor: Mean SCE loss across all samples
+    """
     x = torch.nn.functional.normalize(x, p=2, dim=-1)
     y = torch.nn.functional.normalize(y, p=2, dim=-1)
     loss = (1 - (x * y).sum(dim=-1)).pow_(alpha)
@@ -18,6 +30,15 @@ def sce_loss(x, y, alpha=3):
 
 
 def mask_edge(graph, mask_prob):
+    """Randomly select edges to keep based on a masking probability.
+
+    Args:
+        graph: DGL graph object
+        mask_prob: Probability of masking (removing) each edge
+
+    Returns:
+        torch.Tensor: Indices of edges to keep (not masked)
+    """
     E = graph.num_edges()
     mask_rates = torch.FloatTensor(np.ones(E) * mask_prob)
     masks = torch.bernoulli(1 - mask_rates)
@@ -26,6 +47,19 @@ def mask_edge(graph, mask_prob):
 
 
 def drop_edge(graph, drop_rate, return_edges=False):
+    """Drop edges from a graph randomly and add self-loops.
+
+    Args:
+        graph: DGL graph object
+        drop_rate: Probability of dropping each edge (0.0 to 1.0)
+        return_edges: If True, also return the dropped edges (default: False)
+
+    Returns:
+        If return_edges is False:
+            DGL graph with edges dropped and self-loops added
+        If return_edges is True:
+            Tuple of (new graph, (dropped source nodes, dropped destination nodes))
+    """
     if drop_rate <= 0:
         return graph
 
