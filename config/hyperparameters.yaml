@@ -1,0 +1,79 @@
+# CompanyKG Hyperparameters Configuration
+# =========================================
+# This file contains all configurable hyperparameters for CompanyKG
+# evaluation and training. Modify values here instead of in source code.
+
+# Evaluation Configuration
+evaluation:
+  # Competitor Retrieval (CR) Top-K values
+  cr_top_k_values: [50, 100, 200, 500, 1000, 2000, 5000, 10000]
+
+  # Cosine similarity scale factor (converts distance to similarity)
+  cosine_similarity_scale: 0.5
+
+# Edge Prediction (EP) Task Training Configuration
+edge_prediction:
+  # Neural network architecture
+  network:
+    hidden_layer_sizes: [512, 256]
+    dropout_rate: 0.5
+
+  # Training parameters
+  training:
+    batch_size: 64
+    learning_rate: 0.001
+    max_epochs: 100
+    early_stopping_patience: 5
+
+  # Optimizer settings
+  optimizer:
+    type: "Adam"
+    # Additional Adam parameters can be added here
+    # betas: [0.9, 0.999]
+    # eps: 1.0e-08
+    # weight_decay: 0
+
+# Node Feature Types
+features:
+  # Available feature types for node embeddings
+  available_types:
+    - "msbert"
+    - "pause"
+    - "simcse"
+    - "ada2"
+
+  # Default feature type to use
+  default_type: "msbert"
+
+# Data Configuration
+data:
+  # Default data directory
+  root_folder: "./data"
+
+  # Zenodo dataset configuration
+  zenodo:
+    record_number: "11391315"
+    chunk_size: 67108864  # 64 MiB in bytes
+
+# Benchmark Training Configuration
+benchmarks:
+  # GraphMAE settings
+  graphmae:
+    mask_rate: 0.5
+    drop_edge_rate: 0.5
+    replace_rate: 0.15
+    alpha_l: 3
+
+  # GRACE settings
+  grace:
+    edge_removing_pe: 0.3
+    feature_masking_pf: 0.3
+
+  # MVGRL settings
+  mvgrl:
+    ppr_alpha: 0.2
+
+# Logging Configuration
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"

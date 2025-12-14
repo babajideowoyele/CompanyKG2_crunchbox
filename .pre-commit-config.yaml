@@ -1,0 +1,68 @@
+# Pre-commit hooks for CompanyKG
+# Install with: pip install pre-commit && pre-commit install
+
+repos:
+  # General file checks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      - id: trailing-whitespace
+        description: Removes trailing whitespace
+      - id: end-of-file-fixer
+        description: Ensures files end with a newline
+      - id: check-yaml
+        description: Validates YAML files
+      - id: check-added-large-files
+        args: ['--maxkb=1000']
+        description: Prevents large files from being committed
+      - id: check-merge-conflict
+        description: Checks for merge conflict markers
+      - id: check-case-conflict
+        description: Checks for files with names that would conflict on case-insensitive filesystems
+      - id: mixed-line-ending
+        description: Ensures consistent line endings
+
+  # Python code formatting
+  - repo: https://github.com/psf/black
+    rev: 23.12.1
+    hooks:
+      - id: black
+        language_version: python3
+        description: Formats Python code with Black
+
+  # Python import sorting
+  - repo: https://github.com/PyCQA/isort
+    rev: 5.13.2
+    hooks:
+      - id: isort
+        description: Sorts Python imports
+        args: ["--profile", "black"]
+
+  # Python linting
+  - repo: https://github.com/PyCQA/flake8
+    rev: 7.0.0
+    hooks:
+      - id: flake8
+        description: Lints Python code with flake8
+        args: ['--max-line-length=120', '--extend-ignore=E203,W503']
+        exclude: ^(benchmarks/|tutorials/|data/)
+
+  # Security checks
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.7.6
+    hooks:
+      - id: bandit
+        description: Checks for common security issues
+        args: ['-ll', '--skip', 'B101']
+        exclude: ^tests/
+
+  # Markdown linting
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.38.0
+    hooks:
+      - id: markdownlint
+        description: Lints Markdown files
+        args: ['--fix']
+
+# Configuration for specific hooks
+exclude: '^(\.git/|\.tox/|\.pytest_cache/|\.mypy_cache/|__pycache__/|.*\.egg-info/)'
